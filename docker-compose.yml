@@ -26,6 +26,13 @@ services:
       - MISTRAL_API_KEY=${MISTRAL_API_KEY}
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379
       - ENVIRONMENT=${ENVIRONMENT:-production}
+      - MISTRAL_SYNTHESIS_MODEL=${MISTRAL_SYNTHESIS_MODEL:-mistral-5-flash}
+      - MISTRAL_CLASSIFIER_MODEL=${MISTRAL_CLASSIFIER_MODEL:-mistral-5-nano}
+      # Use `-` (not `:-`) so an explicit empty value can disable reasoning on rollback.
+      - MISTRAL_REASONING_EFFORT=${MISTRAL_REASONING_EFFORT-low}
+      - MISTRAL_SYNTHESIS_TEMPERATURE=${MISTRAL_SYNTHESIS_TEMPERATURE-}
+      - MISTRAL_CLASSIFIER_TEMPERATURE=${MISTRAL_CLASSIFIER_TEMPERATURE-}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-mistral-embed}
     volumes:
       - ./backend/logs:/app/logs
       - ./database/chroma_db:/app/database/chroma_db

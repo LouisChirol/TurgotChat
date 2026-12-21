@@ -5,9 +5,12 @@ from typing import Literal
 
 from langchain_chroma import Chroma
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
+from langchain_mistralai import MistralAIEmbeddings
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.llm_config import build_classifier_llm, get_embedding_model
+from app.utils.llm_content import extract_visible_text, message_visible_text
 
 try:
     from sentence_transformers import CrossEncoder
@@ -68,7 +71,7 @@ class DocumentRetriever:
     def __init__(self):
         # Initialize vector store
         self.embeddings = MistralAIEmbeddings(
-            model="mistral-embed", api_key=MISTRAL_API_KEY
+            model=get_embedding_model(), api_key=MISTRAL_API_KEY
         )
 
         # Ensure the chroma_db directory exists
@@ -98,13 +101,8 @@ class DocumentRetriever:
             except Exception as e:
                 logger.warning(f"BOFiP collection unavailable: {e}")
 
-        # Initialize small model for query generation and document synthesis
-        self.query_llm = ChatMistralAI(
-            model="mistral-small-latest",
-            temperature=0,
-            max_retries=2,
-            api_key=MISTRAL_API_KEY,
-        )
+        # Classifier/nano model for query generation
+        self.query_llm = build_classifier_llm(MISTRAL_API_KEY)
 
         # Create the query generation prompt
         self.query_system_prompt = """Vous êtes un assistant qui génère des requêtes de recherche.
@@ -144,7 +142,12 @@ class DocumentRetriever:
         """Generate a search query and concise summary from the user question and history."""
         # Format history for the prompt
         history_text = (
-            "\n".join([f"{msg.type}: {msg.content}" for msg in history.messages])
+            "\n".join(
+                [
+                    f"{msg.type}: {extract_visible_text(msg.content)}"
+                    for msg in history.messages
+                ]
+            )
             if hasattr(history, "messages")
             else ""
         )
@@ -158,8 +161,9 @@ class DocumentRetriever:
             ]
 
             result = self.query_llm.invoke(messages)
-            logger.debug(f"Query generation response: {result}")
-            return result.content
+            query = message_visible_text(result)
+            logger.debug(f"Query generation response: {query}")
+            return query
 
         except Exception as e:
             logger.error(f"Error generating query and summary: {str(e)}")

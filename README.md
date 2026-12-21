@@ -127,6 +127,11 @@ Push to `master` to trigger `.github/workflows/deploy.yml` (lint, tests, frozen-
 ```bash
 MISTRAL_API_KEY=your_mistral_api_key
 REDIS_URL=redis://localhost:6379
+# Optional model overrides (defaults: mistral-5-flash / mistral-5-nano, reasoning_effort=low)
+# MISTRAL_SYNTHESIS_MODEL=mistral-5-flash
+# MISTRAL_CLASSIFIER_MODEL=mistral-5-nano
+# MISTRAL_REASONING_EFFORT=low
+# EMBEDDING_MODEL=mistral-embed
 ```
 
 ### Frontend (.env.local)

@@ -2,6 +2,7 @@
 
 import Message from '@/components/Message';
 import Image from 'next/image';
+import { useTranslations } from 'next-intl';
 import { useEffect, useRef } from 'react';
 
 interface Message {
@@ -30,6 +31,7 @@ interface ChatInterfaceProps {
 }
 
 const ChatInterface = ({ messages, isLoading, onFeedback }: ChatInterfaceProps) => {
+    const t = useTranslations('ui');
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const scrollToBottom = () => {
@@ -71,7 +73,7 @@ const ChatInterface = ({ messages, isLoading, onFeedback }: ChatInterfaceProps) 
                         />
                     ))}
                 {(isLoading || hasStreamingEmpty) && (
-                    <div className="flex justify-start gap-3" aria-live="polite" aria-label="Réponse en cours de génération">
+                    <div className="flex justify-start gap-3" aria-live="polite" aria-label={t('thinking')}>
                         <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0">
                             <Image
                                 src="/turgot_thinking.png"
@@ -82,7 +84,8 @@ const ChatInterface = ({ messages, isLoading, onFeedback }: ChatInterfaceProps) 
                             />
                         </div>
                         <div className="max-w-[80%] rounded-lg p-4 bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 transition-colors duration-200">
-                            <div className="flex space-x-2">
+                            <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">{t('thinking')}</p>
+                            <div className="flex space-x-2" aria-hidden="true">
                                 <div className="w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full animate-bounce"></div>
                                 <div className="w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
                                 <div className="w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full animate-bounce" style={{ animationDelay: '0.4s' }}></div>

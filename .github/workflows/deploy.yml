@@ -8,6 +8,7 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: louischirol/turgotchat-backend
+  UV_PYTHON: "3.11"
 
 jobs:
   lint:
@@ -16,11 +17,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v3
+      - name: Install Python 3.11
+        run: uv python install 3.11
       - name: Install backend dependencies from lockfile
-        run: uv sync --frozen --project backend
+        run: uv sync --frozen --python 3.11 --project backend
       - name: Lint backend
-        run: uv run --project backend ruff check app tests
         working-directory: backend
+        run: uv run ruff check app tests
 
       - uses: actions/setup-node@v4
         with:
@@ -41,8 +44,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v3
+      - name: Install Python 3.11
+        run: uv python install 3.11
       - name: Install backend dependencies from lockfile
-        run: uv sync --frozen --project backend
+        run: uv sync --frozen --python 3.11 --project backend
       - name: Run thin backend tests
         working-directory: backend
         run: uv run pytest tests -q

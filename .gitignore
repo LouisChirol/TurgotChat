@@ -125,6 +125,8 @@ scraped/
 *.json
 !package.json
 !package-lock.json
+!tsconfig.json
+!.eslintrc.json
 
 # Temporary files
 tmp/

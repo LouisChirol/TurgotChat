@@ -3,6 +3,11 @@ import re
 import time
 from typing import Any, List, Literal
 
+from app.core.llm_config import (
+    build_classifier_llm,
+    build_synthesis_llm,
+    get_synthesis_model,
+)
 from app.core.prompts import (
     CLASSIFICATION_PROMPT,
     OUT_OF_SCOPE_RESPONSE_PROMPT,
@@ -12,10 +17,10 @@ from app.core.prompts import (
 )
 from app.services.redis import RedisService
 from app.services.retrieval import DocumentRetrieved, DocumentRetriever
+from app.utils.llm_content import extract_visible_text, message_visible_text
 from app.utils.tokens import create_message_trimmer
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_mistralai import ChatMistralAI
 from langgraph.graph import END, StateGraph
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
@@ -82,24 +87,12 @@ class TurgotGraphAgent:
 
         # Initialize message trimmer
         self.message_trimmer = create_message_trimmer(
-            max_tokens=MAX_TOKENS - RESERVED_TOKENS, model_name="mistral-medium-latest"
+            max_tokens=MAX_TOKENS - RESERVED_TOKENS, model_name=get_synthesis_model()
         )
 
-        # Initialize LLMs
-        self.llm = ChatMistralAI(
-            model="mistral-medium-latest",
-            temperature=0,
-            max_retries=2,
-            timeout=120,
-            api_key=MISTRAL_API_KEY,
-        )
-
-        self.classifier_llm = ChatMistralAI(
-            model="mistral-small-latest",
-            temperature=0,
-            max_retries=2,
-            api_key=MISTRAL_API_KEY,
-        )
+        # Initialize LLMs (defaults: mistral-5-flash / mistral-5-nano)
+        self.llm = build_synthesis_llm(MISTRAL_API_KEY)
+        self.classifier_llm = build_classifier_llm(MISTRAL_API_KEY)
 
         # Build the graph
         self.graph = self._build_graph()
@@ -196,7 +189,7 @@ class TurgotGraphAgent:
             result = self.classifier_llm.invoke(
                 [SystemMessage(content=prompt), HumanMessage(content=state.message)]
             )
-            language = (result.content or "fr").strip().lower()[:2]
+            language = (message_visible_text(result) or "fr").strip().lower()[:2]
             if not language.isalpha():
                 language = "fr"
 
@@ -254,9 +247,9 @@ class TurgotGraphAgent:
                 recent_history = state.history_messages[-2:]
                 history_context = "\n".join(
                     [
-                        f"{msg.type}: {msg.content[:100]}..."
-                        if len(msg.content) > 100
-                        else f"{msg.type}: {msg.content}"
+                        f"{msg.type}: {extract_visible_text(msg.content)[:100]}..."
+                        if len(extract_visible_text(msg.content)) > 100
+                        else f"{msg.type}: {extract_visible_text(msg.content)}"
                         for msg in recent_history
                     ]
                 )
@@ -265,7 +258,7 @@ class TurgotGraphAgent:
                 )
 
             result = self.classifier_llm.invoke(messages)
-            classification = result.content.strip().upper()
+            classification = message_visible_text(result).strip().upper()
             needs_rag = classification == "OUI"
 
             logger.info(
@@ -318,7 +311,7 @@ class TurgotGraphAgent:
             ]
 
             response = self.llm.invoke(messages)
-            answer = response.content
+            answer = message_visible_text(response)
 
             return state.model_copy(
                 update={"answer": answer, "formatted_response": answer, "error": None}
@@ -374,7 +367,7 @@ class TurgotGraphAgent:
             ]
 
             response = self.llm.invoke(messages)
-            answer = response.content
+            answer = message_visible_text(response)
 
             return state.model_copy(
                 update={
@@ -405,7 +398,7 @@ class TurgotGraphAgent:
             ]
 
             result = self.classifier_llm.invoke(messages)
-            classification = result.content.strip().upper()
+            classification = message_visible_text(result).strip().upper()
 
             # If classification says "NON", it's non-administrative
             is_non_administrative = classification == "NON"
@@ -664,7 +657,7 @@ class TurgotGraphAgent:
                 f"Response generation took {end_time - start_time:.2f} seconds"
             )
 
-            answer = llm_response.content
+            answer = message_visible_text(llm_response)
 
             # Handle case where no documents were found
             if not state.documents:
@@ -756,7 +749,9 @@ class TurgotGraphAgent:
         for msg in langchain_messages:
             if hasattr(msg, "type") and hasattr(msg, "content"):
                 role = "user" if msg.type == "human" else msg.type
-                message_dicts.append({"role": role, "content": msg.content})
+                message_dicts.append(
+                    {"role": role, "content": extract_visible_text(msg.content)}
+                )
         return message_dicts
 
     def _convert_to_langchain_messages(self, message_dicts: list[dict]) -> list:
@@ -788,7 +783,7 @@ class TurgotGraphAgent:
                     ),
                 ]
             )
-            return (translated.content or message).strip()
+            return (message_visible_text(translated) or message).strip()
         except Exception as e:
             logger.warning(f"Query translation failed, using original message: {e}")
             return message
@@ -802,7 +797,7 @@ class TurgotGraphAgent:
         )
 
     def _summarize_history(self, messages: list[dict]) -> str:
-        """Summarize dropped conversation turns with mistral-small."""
+        """Summarize dropped conversation turns with the classifier model."""
         if not messages:
             return ""
 
@@ -822,7 +817,7 @@ class TurgotGraphAgent:
                 HumanMessage(content=history_text),
             ]
         )
-        return (result.content or "").strip()
+        return (message_visible_text(result) or "").strip()
 
     def _strip_code_blocks(self, text: str) -> str:
         """Remove Markdown code block formatting from a string."""
@@ -920,7 +915,9 @@ class TurgotGraphAgent:
                         HumanMessage(content=message),
                     ]
                 )
-                detected_language = (language_detect.content or "fr").strip().lower()[:2]
+                detected_language = (
+                    message_visible_text(language_detect) or "fr"
+                ).strip().lower()[:2]
                 if not detected_language.isalpha():
                     detected_language = "fr"
                 if detected_language != "fr":
@@ -945,9 +942,9 @@ class TurgotGraphAgent:
                     recent_history = history_messages[-2:]
                     history_context = "\n".join(
                         [
-                            f"{msg.type}: {msg.content[:100]}..."
-                            if len(msg.content) > 100
-                            else f"{msg.type}: {msg.content}"
+                            f"{msg.type}: {extract_visible_text(msg.content)[:100]}..."
+                            if len(extract_visible_text(msg.content)) > 100
+                            else f"{msg.type}: {extract_visible_text(msg.content)}"
                             for msg in recent_history
                         ]
                     )
@@ -955,7 +952,7 @@ class TurgotGraphAgent:
                         1, HumanMessage(content=f"Contexte récent: {history_context}")
                     )
                 result = self.classifier_llm.invoke(messages_cls)
-                needs_rag = result.content.strip().upper() == "OUI"
+                needs_rag = message_visible_text(result).strip().upper() == "OUI"
 
             final_sources: list[dict] = []
 
@@ -1143,7 +1140,7 @@ class TurgotGraphAgent:
             # Stream tokens
             final_tokens: list[str] = []
             for chunk in self.llm.stream(stream_messages):
-                token = getattr(chunk, "content", None) or ""
+                token = message_visible_text(chunk)
                 if token:
                     final_tokens.append(token)
                     yield {"type": "chunk", "content": token}

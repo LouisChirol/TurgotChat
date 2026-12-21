@@ -179,9 +179,21 @@ LOG_LEVEL=INFO
 MAX_TOKENS=32000
 RESERVED_TOKENS=8000
 
-# Model settings
-MISTRAL_MODEL=mistral-medium-latest
+# Model settings (Mistral 5 defaults)
+MISTRAL_SYNTHESIS_MODEL=mistral-5-flash
+MISTRAL_CLASSIFIER_MODEL=mistral-5-nano
+MISTRAL_REASONING_EFFORT=low
+# Optional temperatures: 1.0 with reasoning, 0.0 when reasoning is disabled
+# MISTRAL_SYNTHESIS_TEMPERATURE=1.0
+# MISTRAL_CLASSIFIER_TEMPERATURE=1.0
 EMBEDDING_MODEL=mistral-embed
+
+# Rollback to the previous non-reasoning models without a code change:
+# MISTRAL_SYNTHESIS_MODEL=mistral-medium-latest
+# MISTRAL_CLASSIFIER_MODEL=mistral-small-latest
+# MISTRAL_REASONING_EFFORT=
+# MISTRAL_SYNTHESIS_TEMPERATURE=0
+# MISTRAL_CLASSIFIER_TEMPERATURE=0
 ```
 
 ## 🏗️ Dependencies
